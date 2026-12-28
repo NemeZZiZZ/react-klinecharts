@@ -14,13 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `usePane` re-reads after `<KLineChart.Indicator>` mounts/unmounts or changes its pane options, after the `layoutOptions` prop is applied, and on `onPaneDrag`.
   - `useYAxes` re-reads after `<KLineChart.YAxis>` / `<KLineChart.Indicator>` axis changes and after the `yAxis` / `layoutOptions` props are applied.
   - All four still re-read on `onVisibleRangeChange`. Changes made imperatively on the `Chart` instance are only picked up when they also change the visible range.
-- `usePane(id)` and `useYAxes` return cloned snapshots. Klinecharts mutates its internal pane/axis option objects in place, so re-reading them handed back the same reference and React bailed the update out even after a pane drag or an axis change.
+- `usePane` returns cloned snapshots. klinecharts mutates its pane options objects in place, so `usePane(id)` got the same reference back and React skipped the re-render even after a pane drag.
 - `useIndicator` notifies the change signal after `overrideIndicator`: a declarative indicator update can move the indicator to another pane or create/replace its Y axis, which previously left `usePane` / `useYAxes` stale.
 - The data-loader wrapper notifies even when the batch callback klinecharts passes in throws — the bars are applied before the error, so subscribers must not miss them.
 - `TypedActionCallback<T>` no longer fails to resolve for action types that a newer klinecharts adds before `ActionPayloadMap` knows about them; such callbacks receive `unknown`.
 
 ### Changed
-- State hooks bail out (keep their previous snapshot) when a re-read returns an unchanged value, so notifications that do not touch the tracked value (scroll, zoom, unrelated data ticks) no longer re-render their consumers. `useDataList` keeps the same array reference until a bar is actually added or replaced (klinecharts replaces bars by reference on updates).
+- `useDataList`, `useBarSpace` and `usePane` keep their previous snapshot when a re-read returns an unchanged value, so notifications that do not touch the tracked value (scroll, zoom, unrelated data ticks) no longer re-render their consumers. `useDataList` keeps the same array reference until a bar is actually added or replaced (klinecharts replaces bars by reference on updates). `useYAxes` returns the live axis instances, whose changes cannot be detected, so it re-renders on every notification.
 - Bumped `klinecharts` to `^10.1.1` (root + docs). Upstream change: `onVisibleRangeChange` is deduplicated and fires only when `from` / `to` / `realFrom` / `realTo` change.
 - README hook reference now describes the actual re-render triggers of the state hooks (previously it still pointed everything at `onVisibleRangeChange`).
 - Made the test mock stateful (data list mutated in place, data loader replay via `__load()`, panes, Y axes, bar space) to cover change tracking without `onVisibleRangeChange`.

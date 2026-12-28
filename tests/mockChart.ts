@@ -36,6 +36,18 @@ export interface MockChart extends Chart {
   __load(): void;
 }
 
+/**
+ * Like klinecharts' `YAxisImp`: a live class instance whose methods sit on the
+ * prototype, so spreading it into a plain object would lose them.
+ */
+class MockYAxis {
+  constructor(public id: string) {}
+
+  getRange() {
+    return { from: 0, to: 100 };
+  }
+}
+
 export function createMockChart(): MockChart {
   const calls: Record<string, unknown[][]> = {};
   const actions = new Map<ActionType, Set<ActionCallback>>();
@@ -51,7 +63,7 @@ export function createMockChart(): MockChart {
   ];
   // Panes and Y axes created through the wrapper, so getters reflect them.
   const panes: Array<{ id: string; height?: number }> = [];
-  const yAxes: Array<{ id: string }> = [];
+  const yAxes: MockYAxis[] = [];
   let barSpace = 8;
 
   const record = (name: string) => (...args: unknown[]) => {
@@ -73,7 +85,7 @@ export function createMockChart(): MockChart {
       case "createYAxis": {
         const id =
           (args[0] as { id?: string } | undefined)?.id ?? "mock-yAxis-id";
-        if (!yAxes.some((a) => a.id === id)) yAxes.push({ id });
+        if (!yAxes.some((a) => a.id === id)) yAxes.push(new MockYAxis(id));
         return "mock-yAxis-id";
       }
       case "getIndicators":
@@ -92,7 +104,7 @@ export function createMockChart(): MockChart {
         const value = args[0] as { yAxisId?: string } | undefined;
         const yAxisId = value?.yAxisId;
         if (yAxisId && !yAxes.some((a) => a.id === yAxisId)) {
-          yAxes.push({ id: yAxisId });
+          yAxes.push(new MockYAxis(yAxisId));
         }
         return true;
       }
@@ -117,7 +129,8 @@ export function createMockChart(): MockChart {
           ? panes.map((p) => ({ ...p }))
           : (panes.find((p) => p.id === args[0]) ?? null);
       case "getYAxes":
-        return yAxes.map((a) => ({ ...a }));
+        // A fresh array of the live instances, as klinecharts does.
+        return [...yAxes];
       case "removeYAxis": {
         const id = (args[0] as { id?: string } | undefined)?.id;
         const index = yAxes.findIndex((a) => a.id === id);

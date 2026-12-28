@@ -419,8 +419,8 @@ describe("change tracking without onVisibleRangeChange", () => {
     expect(seen).toBe(first);
   });
 
-  it("useYAxes keeps its snapshot when the axes did not change", () => {
-    let seen: unknown = null;
+  it("useYAxes returns the live axes with their methods intact", () => {
+    let seen: ReturnType<typeof useYAxes> = [];
     function Probe() {
       seen = useYAxes();
       return null;
@@ -429,11 +429,34 @@ describe("change tracking without onVisibleRangeChange", () => {
     render(
       <KLineChart>
         <Probe />
+        <KLineChart.YAxis value={{ paneId: "candle" }} />
       </KLineChart>
     );
-    const first = seen;
+    expect(seen).toHaveLength(1);
+    expect(seen[0].getRange()).toMatchObject({ from: 0, to: 100 });
+
     emit("onVisibleRangeChange", { from: 1, to: 2, realFrom: 1, realTo: 2 });
-    expect(seen).toBe(first);
+    expect(seen[0]).toBe(__mockCharts[0].getYAxes({})[0]);
+  });
+
+  it("useYAxes hands out a new array when an axis is overridden in place", () => {
+    let seen: ReturnType<typeof useYAxes> = [];
+    function Probe() {
+      seen = useYAxes();
+      return null;
+    }
+    const tree = (reverse: boolean) => (
+      <KLineChart>
+        <Probe />
+        <KLineChart.YAxis value={{ paneId: "candle", reverse }} />
+      </KLineChart>
+    );
+
+    const { rerender } = render(tree(false));
+    const before = seen;
+    rerender(tree(true));
+    expect(seen).not.toBe(before);
+    expect(seen[0]).toBe(before[0]);
   });
 });
 

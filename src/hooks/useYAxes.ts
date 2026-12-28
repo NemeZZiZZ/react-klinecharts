@@ -3,7 +3,6 @@ import type { YAxis, YAxisFilter } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
 import { useChartChange } from "./useChartChange";
-import { shallowEqualObjectArrays } from "./shallowEqual";
 
 /**
  * Tracks the chart's Y axes.
@@ -13,6 +12,9 @@ import { shallowEqualObjectArrays } from "./shallowEqual";
  * `<KLineChart.YAxis>`, the `yAxis` / `layoutOptions` props), after new data
  * arrives and on visible-range change. Returns an empty array before the chart
  * initializes.
+ *
+ * The array is new on every re-read, but its items are the chart's own live
+ * axis instances, so methods such as `getRange()` work on them.
  *
  * @example
  * ```tsx
@@ -33,19 +35,16 @@ export function useYAxes(filter?: YAxisFilter): YAxis[] {
       setAxes([]);
       return;
     }
-    setAxes(chart.getYAxes(filter ?? {}).map((axis) => ({ ...axis })));
+    setAxes(chart.getYAxes(filter ?? {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, filterKey]);
 
-  // Snapshot copies: klinecharts may hand back its internal axis objects,
-  // which it mutates in place. Cloning makes updates observable; the
-  // shallow-equality bailout keeps the snapshot stable when nothing changed.
+  // Axes are class instances mutated in place: they cannot be cloned without
+  // losing their methods, nor compared to detect a change. Rely on getYAxes()
+  // returning a new array to re-render on every notification.
   const refresh = useCallback(() => {
     if (!chart) return;
-    setAxes((prev) => {
-      const next = chart.getYAxes(filter ?? {}).map((axis) => ({ ...axis }));
-      return shallowEqualObjectArrays(prev, next) ? prev : next;
-    });
+    setAxes(chart.getYAxes(filter ?? {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, filterKey]);
 
