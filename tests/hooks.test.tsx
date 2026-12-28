@@ -326,6 +326,115 @@ describe("change tracking without onVisibleRangeChange", () => {
     );
     expect(count).toBe(0);
   });
+
+  it("useDataList keeps the same snapshot reference when nothing changed", () => {
+    let seen: unknown = null;
+    function Probe() {
+      seen = useDataList();
+      return null;
+    }
+
+    render(
+      <KLineChart data={[bar(1), bar(2)]}>
+        <Probe />
+      </KLineChart>
+    );
+    act(() => __mockCharts[0].__load());
+    const first = seen;
+
+    // Scroll/zoom emits without any data change must not produce a new array:
+    // consumers keyed on the array identity would re-render for nothing.
+    emit("onVisibleRangeChange", { from: 1, to: 2, realFrom: 1, realTo: 2 });
+    expect(seen).toBe(first);
+  });
+
+  it("usePane(id) returns a fresh snapshot on in-place pane option changes (pane drag)", () => {
+    let snapshots: Array<{ id: string; height?: number } | null> = [];
+    function Probe() {
+      snapshots.push(usePane("mock-pane-id"));
+      return null;
+    }
+
+    render(
+      <KLineChart>
+        <Probe />
+        <KLineChart.Indicator value="MA" />
+      </KLineChart>
+    );
+    const last = () => snapshots.at(-1) ?? null;
+    expect(last()?.id).toBe("mock-pane-id");
+
+    // klinecharts mutates its internal pane options object in place, so the
+    // reference the hook re-reads does not change — only the contents do.
+    // The hook must produce a fresh snapshot, not hand back the mutated
+    // internal object (Object.is would bail the update out).
+    act(() => {
+      const pane = __mockCharts[0].__panes.find((p) => p.id === "mock-pane-id");
+      pane!.height = 200;
+      __mockCharts[0].__emit("onPaneDrag", { paneId: "mock-pane-id" });
+    });
+    const final = last();
+    expect(final?.height).toBe(200);
+    expect(final).not.toBe(snapshots[snapshots.length - 2]);
+  });
+
+  it("useYAxes re-renders when a declarative indicator override adds a Y axis", () => {
+    let count = -1;
+    function Probe() {
+      count = useYAxes().length;
+      return null;
+    }
+
+    const { rerender } = render(
+      <KLineChart>
+        <Probe />
+        <KLineChart.Indicator value={{ name: "MA" }} />
+      </KLineChart>
+    );
+    expect(count).toBe(0);
+
+    rerender(
+      <KLineChart>
+        <Probe />
+        <KLineChart.Indicator value={{ name: "MA", yAxisId: "y2" }} />
+      </KLineChart>
+    );
+    expect(count).toBe(1);
+  });
+
+  it("useBarSpace keeps its snapshot when the bar space did not change", () => {
+    let seen: unknown = null;
+    function Probe() {
+      seen = useBarSpace();
+      return null;
+    }
+
+    render(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    const first = seen;
+    emit("onVisibleRangeChange", { from: 1, to: 2, realFrom: 1, realTo: 2 });
+    expect(seen).toBe(first);
+  });
+
+  it("useYAxes keeps its snapshot when the axes did not change", () => {
+    let seen: unknown = null;
+    function Probe() {
+      seen = useYAxes();
+      return null;
+    }
+
+    render(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    const first = seen;
+    emit("onVisibleRangeChange", { from: 1, to: 2, realFrom: 1, realTo: 2 });
+    expect(seen).toBe(first);
+  });
 });
 
 describe("live-update integration", () => {

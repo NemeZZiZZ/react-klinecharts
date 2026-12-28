@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { BarSpace } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
@@ -28,9 +28,23 @@ export function useBarSpace(): BarSpace | null {
     setBarSpace(chart?.getBarSpace() ?? null);
   }, [chart]);
 
-  const refresh = () => {
-    setBarSpace(chart?.getBarSpace() ?? null);
-  };
+  // getBarSpace returns a fresh object on every call; keep the previous
+  // snapshot when the spacing did not change so unrelated notifications do
+  // not re-render consumers.
+  const refresh = useCallback(() => {
+    setBarSpace((prev) => {
+      const next = chart?.getBarSpace() ?? null;
+      if (
+        prev &&
+        next &&
+        prev.bar === next.bar &&
+        prev.gapBar === next.gapBar
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [chart]);
 
   useChartEvent("onZoom", refresh);
   useChartEvent("onVisibleRangeChange", refresh);

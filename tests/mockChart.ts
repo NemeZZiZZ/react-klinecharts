@@ -23,6 +23,11 @@ export interface MockChart extends Chart {
    */
   __dataList: KLineData[];
   /**
+   * Panes created through the wrapper. Like klinecharts' internal pane
+   * options, these objects are mutated in place by pane operations.
+   */
+  __panes: Array<{ id: string; height?: number }>;
+  /**
    * Drive the last loader passed to `setDataLoader` the way klinecharts does:
    * `getBars({ type: "init" })` replaces the data, then `subscribeBar`
    * appends or replaces the last bar in place. Never emits actions, mirroring
@@ -45,7 +50,7 @@ export function createMockChart(): MockChart {
     },
   ];
   // Panes and Y axes created through the wrapper, so getters reflect them.
-  const panes: Array<{ id: string }> = [];
+  const panes: Array<{ id: string; height?: number }> = [];
   const yAxes: Array<{ id: string }> = [];
   let barSpace = 8;
 
@@ -81,6 +86,16 @@ export function createMockChart(): MockChart {
             name: "MA",
           },
         ];
+      case "overrideIndicator": {
+        // Mimic v10: overrideIndicator re-runs create-or-use for the
+        // indicator's Y axis and can move the indicator to another pane.
+        const value = args[0] as { yAxisId?: string } | undefined;
+        const yAxisId = value?.yAxisId;
+        if (yAxisId && !yAxes.some((a) => a.id === yAxisId)) {
+          yAxes.push({ id: yAxisId });
+        }
+        return true;
+      }
       case "getVisibleRange":
         return { from: 0, to: 10, realFrom: 0, realTo: 10 };
       case "setBarSpace":
@@ -118,6 +133,7 @@ export function createMockChart(): MockChart {
     id: "mock-chart",
     __calls: calls,
     __dataList: dataList,
+    __panes: panes,
     __load() {
       const loader = calls.setDataLoader?.at(-1)?.[0] as DataLoader | undefined;
       if (!loader) return;

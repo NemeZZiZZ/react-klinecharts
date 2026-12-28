@@ -34,6 +34,12 @@ export const ChartChangeContext = createContext<ChartChangeNotifier | null>(
 /**
  * Wraps a data loader so every batch of bars it delivers (initial load,
  * pagination, realtime ticks) triggers `notify` after klinecharts applied it.
+ *
+ * The wrapper is a plain object: own/prototype properties of a class-based
+ * loader are not carried over. klinecharts only ever calls the three
+ * `DataLoader` methods, so this is safe. Notification happens in a `finally`
+ * block: klinecharts applies the bars inside the callback before any error it
+ * may throw, so subscribers must be told even on a failed callback.
  */
 export function withChangeNotifications(
   loader: DataLoader,
@@ -44,8 +50,11 @@ export function withChangeNotifications(
       loader.getBars({
         ...params,
         callback: (data, more) => {
-          params.callback(data, more);
-          notify();
+          try {
+            params.callback(data, more);
+          } finally {
+            notify();
+          }
         },
       }),
   };
@@ -54,8 +63,11 @@ export function withChangeNotifications(
       loader.subscribeBar?.({
         ...params,
         callback: (data) => {
-          params.callback(data);
-          notify();
+          try {
+            params.callback(data);
+          } finally {
+            notify();
+          }
         },
       });
   }

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { YAxis, YAxisFilter } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
 import { useChartChange } from "./useChartChange";
+import { shallowEqualObjectArrays } from "./shallowEqual";
 
 /**
  * Tracks the chart's Y axes.
@@ -32,14 +33,21 @@ export function useYAxes(filter?: YAxisFilter): YAxis[] {
       setAxes([]);
       return;
     }
-    setAxes(chart.getYAxes(filter ?? {}));
+    setAxes(chart.getYAxes(filter ?? {}).map((axis) => ({ ...axis })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, filterKey]);
 
-  const refresh = () => {
+  // Snapshot copies: klinecharts may hand back its internal axis objects,
+  // which it mutates in place. Cloning makes updates observable; the
+  // shallow-equality bailout keeps the snapshot stable when nothing changed.
+  const refresh = useCallback(() => {
     if (!chart) return;
-    setAxes(chart.getYAxes(filter ?? {}));
-  };
+    setAxes((prev) => {
+      const next = chart.getYAxes(filter ?? {}).map((axis) => ({ ...axis }));
+      return shallowEqualObjectArrays(prev, next) ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart, filterKey]);
 
   useChartEvent("onVisibleRangeChange", refresh);
   useChartChange(refresh);

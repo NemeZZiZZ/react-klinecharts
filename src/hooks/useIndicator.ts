@@ -135,6 +135,9 @@ export function useIndicator(options: UseIndicatorOptions): Nullable<string> {
       return;
     }
     chart.overrideIndicator({ ...value, id: indicatorId });
+    // overrideIndicator can create or move the indicator's Y axis and change
+    // its pane, so state-tracking hooks must be told.
+    notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, valueKey, indicatorId]);
 

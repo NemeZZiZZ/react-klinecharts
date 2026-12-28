@@ -57,7 +57,7 @@ function LastClose() {
 }
 ```
 
-Returns `KLineData[] | null`. The returned array is a snapshot copy — KlineCharts updates its own list in place for realtime ticks, so each change yields a new array. Mutating it has no effect on the chart.
+Returns `KLineData[] | null`. The returned value is a snapshot: a shallow copy of KlineCharts' list, kept stable (same reference) while its contents do not change — notifications that do not touch the data (scroll, zoom, pane drags) do not re-render. Mutating the returned array has no effect on the chart; the bar objects themselves are shared with the chart.
 
 ## `usePane()` / `usePane(id)`
 

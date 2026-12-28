@@ -1,8 +1,38 @@
-import { useEffect, useState } from "react";
-import type { Nullable, PaneOptions } from "klinecharts";
+import { useCallback, useEffect, useState } from "react";
+import type { Chart, Nullable, PaneOptions } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
 import { useChartChange } from "./useChartChange";
+import { shallowEqualObjects, shallowEqualObjectArrays } from "./shallowEqual";
+
+type PaneState = Nullable<PaneOptions> | PaneOptions[];
+
+/**
+ * Snapshot a pane read: klinecharts mutates its internal pane options
+ * objects in place (setPaneOptions, pane drags), so the returned references
+ * never change — only their contents do. Cloning lets React's Object.is
+ * comparison see the update, while the shallow-equality bailout keeps the
+ * snapshot stable when nothing actually changed.
+ */
+function readPaneSnapshot(chart: Chart, id?: string): PaneState {
+  const next = chart.getPaneOptions(id);
+  if (id == null) {
+    return (next as PaneOptions[]).map((pane) => ({ ...pane }));
+  }
+  return next ? { ...(next as PaneOptions) } : null;
+}
+
+function keepIfEqual(prev: PaneState, next: PaneState): PaneState {
+  if (Array.isArray(next) || Array.isArray(prev)) {
+    return shallowEqualObjectArrays(
+      Array.isArray(prev) ? prev : [],
+      Array.isArray(next) ? next : []
+    )
+      ? prev
+      : next;
+  }
+  return shallowEqualObjects(prev, next) ? prev : next;
+}
 
 /**
  * Reads pane options from the chart.
@@ -42,13 +72,13 @@ export function usePane(id?: string): Nullable<PaneOptions> | PaneOptions[] {
       setValue(id == null ? [] : null);
       return;
     }
-    setValue(chart.getPaneOptions(id));
+    setValue(readPaneSnapshot(chart, id));
   }, [chart, id]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     if (!chart) return;
-    setValue(chart.getPaneOptions(id));
-  };
+    setValue((prev) => keepIfEqual(prev, readPaneSnapshot(chart, id)));
+  }, [chart, id]);
 
   useChartEvent("onPaneDrag", refresh);
   useChartEvent("onVisibleRangeChange", refresh);

@@ -205,16 +205,16 @@ function MyComponent() {
 
 #### State-tracking hooks
 
-These hooks subscribe to chart actions and re-render the host component when the tracked value changes. They return `null` (or an empty array for `usePane()`) before the chart is initialized.
+These hooks track chart state and re-render the host component when the tracked value changes. They follow the declarative API of this wrapper (`<KLineChart.Indicator>`, `<KLineChart.YAxis>`, the `data`/`dataLoader`/`barSpace`/`layoutOptions` props) plus the chart actions listed below. Changes made imperatively through the chart instance (e.g. `chart.createIndicator(...)`) are only picked up when klinecharts happens to emit an action. The hooks return `null` (or an empty array for `usePane()`) before the chart is initialized, and keep their previous snapshot when a re-read returns an unchanged value.
 
 | Hook | Returns | Re-renders on |
 |------|---------|---------------|
 | `useCrosshair()` | `Crosshair \| null` | `onCrosshairChange` |
 | `useVisibleRange()` | `VisibleRange \| null` | `onVisibleRangeChange` |
-| `useBarSpace()` | `BarSpace \| null` | `onVisibleRangeChange` (covers zoom/resize) |
-| `useDataList()` | `KLineData[] \| null` | `onVisibleRangeChange` |
-| `usePane()` / `usePane(id)` | `PaneOptions[]` or `Nullable<PaneOptions>` | `onVisibleRangeChange` |
-| `useYAxes(filter?)` | `YAxis[]` | `onVisibleRangeChange` |
+| `useBarSpace()` | `BarSpace \| null` | new data, `barSpace` prop, `onZoom`, `onVisibleRangeChange` |
+| `useDataList()` | `KLineData[] \| null` | data list changes (`data`/`dataLoader`), `onVisibleRangeChange` |
+| `usePane()` / `usePane(id)` | `PaneOptions[]` or `Nullable<PaneOptions>` | pane changes via the declarative API, `onPaneDrag`, new data, `onVisibleRangeChange` |
+| `useYAxes(filter?)` | `YAxis[]` | axis changes via the declarative API (including indicator `yAxisId` overrides), new data, `onVisibleRangeChange` |
 
 ```tsx
 function CrosshairInfo() {
@@ -264,7 +264,7 @@ function MyYAxis() {
 
 #### `useYAxes(filter?)`
 
-Reactive read of the chart's Y axes. Returns `YAxis[]` and re-renders on visible-range change.
+Reactive read of the chart's Y axes. Returns `YAxis[]` and re-renders after axis changes made through the declarative API (`<KLineChart.YAxis>`, `<KLineChart.Indicator>` including `yAxisId` overrides, the `yAxis`/`layoutOptions` props), on new data, and on `onVisibleRangeChange`.
 
 ```tsx
 function AxisCount() {
