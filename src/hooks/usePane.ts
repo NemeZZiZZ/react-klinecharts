@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Nullable, PaneOptions } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
+import { useChartChange } from "./useChartChange";
 
 /**
  * Reads pane options from the chart.
@@ -10,8 +11,10 @@ import { useChartEvent } from "./useChartEvent";
  *   does not exist).
  * - Otherwise returns the array of all pane options.
  *
- * The hook re-reads on chart instance change and on visible-range change
- * (which is emitted whenever layout-affecting operations complete).
+ * The hook re-reads on chart instance change, after pane-affecting operations
+ * made through the declarative API (`<KLineChart.Indicator>`, its `pane`
+ * option, the `layoutOptions` prop), after a pane drag, after new data arrives
+ * and on visible-range change.
  *
  * @example
  * ```tsx
@@ -42,10 +45,14 @@ export function usePane(id?: string): Nullable<PaneOptions> | PaneOptions[] {
     setValue(chart.getPaneOptions(id));
   }, [chart, id]);
 
-  useChartEvent("onVisibleRangeChange", () => {
+  const refresh = () => {
     if (!chart) return;
     setValue(chart.getPaneOptions(id));
-  });
+  };
+
+  useChartEvent("onPaneDrag", refresh);
+  useChartEvent("onVisibleRangeChange", refresh);
+  useChartChange(refresh);
 
   return value;
 }

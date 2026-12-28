@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { YAxisOverride, Nullable } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
+import { useNotifyChartChange } from "./useChartChange";
 
 export interface UseYAxisOptions {
   /**
@@ -22,6 +23,7 @@ export interface UseYAxisOptions {
  */
 export function useYAxis(options: UseYAxisOptions): Nullable<string> {
   const chart = useKLineChart();
+  const notify = useNotifyChartChange();
   const yAxisIdRef = useRef<Nullable<string>>(null);
   const { value } = options;
 
@@ -40,10 +42,12 @@ export function useYAxis(options: UseYAxisOptions): Nullable<string> {
     if (!chart) return;
 
     yAxisIdRef.current = chart.createYAxis({ ...value, id: yAxisId });
+    notify();
 
     return () => {
       chart.removeYAxis({ id: yAxisId });
       yAxisIdRef.current = null;
+      notify();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, yAxisId, paneIdKey, nameKey]);
@@ -58,6 +62,7 @@ export function useYAxis(options: UseYAxisOptions): Nullable<string> {
       return;
     }
     chart.overrideYAxis({ ...value, id: yAxisId });
+    notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, valueKey, yAxisId]);
 

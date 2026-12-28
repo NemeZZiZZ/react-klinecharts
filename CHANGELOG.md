@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-28
+
+### Fixed
+- State hooks no longer depend on `onVisibleRangeChange` as a generic "something changed" signal. klinecharts 10.1.1 only emits it when the visible range actually changes (upstream #913), so `useDataList`, `useBarSpace`, `usePane` and `useYAxes` could go stale. `<KLineChart>` now notifies them through an internal signal:
+  - `useDataList` re-reads after every batch delivered through the `data` / `dataLoader` props (initial load, pagination, realtime ticks) and returns a fresh copy, so realtime ticks that klinecharts applies in place (`push` / replace last bar) re-render too.
+  - `useBarSpace` re-reads on `onZoom` and after the `barSpace` prop is applied.
+  - `usePane` re-reads after `<KLineChart.Indicator>` mounts/unmounts or changes its pane options, after the `layoutOptions` prop is applied, and on `onPaneDrag`.
+  - `useYAxes` re-reads after `<KLineChart.YAxis>` / `<KLineChart.Indicator>` axis changes and after the `yAxis` / `layoutOptions` props are applied.
+  - All four still re-read on `onVisibleRangeChange`. Changes made imperatively on the `Chart` instance are only picked up when they also change the visible range.
+- `TypedActionCallback<T>` no longer fails to resolve for action types that a newer klinecharts adds before `ActionPayloadMap` knows about them; such callbacks receive `unknown`.
+
+### Changed
+- Bumped `klinecharts` to `^10.1.1` (root + docs). Upstream change: `onVisibleRangeChange` is deduplicated and fires only when `from` / `to` / `realFrom` / `realTo` change.
+- Made the test mock stateful (data list mutated in place, data loader replay via `__load()`, panes, Y axes, bar space) to cover change tracking without `onVisibleRangeChange`.
+
 ## [1.0.2] - 2026-10-17
 
 ### Added

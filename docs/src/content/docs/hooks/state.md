@@ -34,7 +34,7 @@ Returns `VisibleRange | null`. Re-renders on `onVisibleRangeChange`.
 
 ## `useBarSpace()`
 
-Tracks the current bar spacing. KlineCharts has no dedicated "bar space changed" action, so this recomputes on every visible-range change (which fires on zoom, resize, and data load — exactly when bar space changes).
+Tracks the current bar spacing. KlineCharts has no dedicated "bar space changed" action, so this re-reads on zoom (`onZoom`), when `<KLineChart>` applies the `barSpace` prop or receives new data, and on every visible-range change (resize).
 
 ```tsx
 function BarSpaceInfo() {
@@ -47,7 +47,7 @@ Returns `BarSpace | null`.
 
 ## `useDataList()`
 
-Tracks the chart's full data list. Re-renders on data mutations (initial load, scroll-back pagination, realtime updates).
+Tracks the chart's full data list. Re-renders whenever bars arrive through the `data` or `dataLoader` prop (initial load, scroll-back pagination, realtime updates), and on visible-range change.
 
 ```tsx
 function LastClose() {
@@ -57,7 +57,7 @@ function LastClose() {
 }
 ```
 
-Returns `KLineData[] | null`. The returned array is a snapshot reference; mutating it has no effect on the chart.
+Returns `KLineData[] | null`. The returned array is a snapshot copy — KlineCharts updates its own list in place for realtime ticks, so each change yields a new array. Mutating it has no effect on the chart.
 
 ## `usePane()` / `usePane(id)`
 
@@ -78,7 +78,7 @@ function CandlePaneHeight() {
 }
 ```
 
-Re-renders on `onVisibleRangeChange`.
+Re-renders after pane changes made through `<KLineChart.Indicator>` (including its `pane` option) or the `layoutOptions` prop, on `onPaneDrag`, on new data, and on `onVisibleRangeChange`.
 
 ## `useYAxes(filter?)`
 
@@ -91,7 +91,7 @@ function AxisCount() {
 }
 ```
 
-Returns `YAxis[]` (empty before init). Re-renders on `onVisibleRangeChange`. Pass a `YAxisFilter` (`{ paneId?, id?, name? }`) to scope the query; omit it for all axes.
+Returns `YAxis[]` (empty before init). Re-renders after axis changes made through `<KLineChart.YAxis>`, `<KLineChart.Indicator>` or the `yAxis` / `layoutOptions` props, on new data, and on `onVisibleRangeChange`. Pass a `YAxisFilter` (`{ paneId?, id?, name? }`) to scope the query; omit it for all axes.
 
 ## Summary table
 
@@ -99,7 +99,9 @@ Returns `YAxis[]` (empty before init). Re-renders on `onVisibleRangeChange`. Pas
 | ---------------------- | ------------------------------------------ | ----------------------------------- |
 | `useCrosshair()`       | `Crosshair \| null`                        | `onCrosshairChange`                 |
 | `useVisibleRange()`    | `VisibleRange \| null`                     | `onVisibleRangeChange`              |
-| `useBarSpace()`        | `BarSpace \| null`                         | `onVisibleRangeChange`              |
-| `useDataList()`        | `KLineData[] \| null`                      | `onVisibleRangeChange`              |
-| `usePane()` / `(id)`   | `PaneOptions[]` or `Nullable<PaneOptions>` | `onVisibleRangeChange`              |
-| `useYAxes(filter?)`    | `YAxis[]`                                  | `onVisibleRangeChange`              |
+| `useBarSpace()`        | `BarSpace \| null`                         | `onZoom`, `barSpace` prop, new data, `onVisibleRangeChange` |
+| `useDataList()`        | `KLineData[] \| null`                      | new data, `onVisibleRangeChange`    |
+| `usePane()` / `(id)`   | `PaneOptions[]` or `Nullable<PaneOptions>` | declarative changes, `onPaneDrag`, new data, `onVisibleRangeChange` |
+| `useYAxes(filter?)`    | `YAxis[]`                                  | declarative changes, new data, `onVisibleRangeChange` |
+
+Changes made imperatively on the `Chart` instance (e.g. `chart.createIndicator()`, `chart.setDataLoader()`) are only picked up when they also change the visible range.

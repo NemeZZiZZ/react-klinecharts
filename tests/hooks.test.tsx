@@ -9,6 +9,8 @@ import {
   useDataList,
   usePane,
   useYAxes,
+  type DataLoader,
+  type KLineData,
 } from "../src";
 import { __mockCharts } from "./setup";
 
@@ -160,6 +162,169 @@ describe("state-tracking hooks", () => {
     // Emitting a visible-range change triggers a re-read (still [] from stub).
     emit("onVisibleRangeChange", { from: 1, to: 2, realFrom: 1, realTo: 2 });
     expect(Array.isArray(seen)).toBe(true);
+  });
+});
+
+// klinecharts >= 10.1.1 only emits onVisibleRangeChange when the range itself
+// changes, so these scenarios never emit it: the mock's __load() and the
+// declarative components mutate chart state silently.
+describe("change tracking without onVisibleRangeChange", () => {
+  const bar = (timestamp: number, close = timestamp): KLineData => ({
+    timestamp,
+    open: close,
+    high: close,
+    low: close,
+    close,
+    volume: 1,
+  });
+
+  it("useDataList re-renders on realtime ticks that mutate the list in place", () => {
+    let closes: number[] | null = null;
+    let pushBar: ((data: KLineData) => void) | null = null;
+    const loader: DataLoader = {
+      getBars: ({ callback }) => callback([bar(1), bar(2)]),
+      subscribeBar: ({ callback }) => {
+        pushBar = callback;
+      },
+    };
+    function Probe() {
+      closes = useDataList()?.map((d) => d.close) ?? null;
+      return null;
+    }
+
+    render(
+      <KLineChart dataLoader={loader}>
+        <Probe />
+      </KLineChart>
+    );
+    act(() => __mockCharts[0].__load());
+    expect(closes).toEqual([1, 2]);
+
+    act(() => pushBar?.(bar(2, 5)));
+    expect(closes).toEqual([1, 5]);
+
+    act(() => pushBar?.(bar(3)));
+    expect(closes).toEqual([1, 5, 3]);
+  });
+
+  it("useDataList picks up static data once the chart loads it", () => {
+    let closes: number[] | null = null;
+    function Probe() {
+      closes = useDataList()?.map((d) => d.close) ?? null;
+      return null;
+    }
+
+    render(
+      <KLineChart data={[bar(1, 10), bar(2, 20)]}>
+        <Probe />
+      </KLineChart>
+    );
+    act(() => __mockCharts[0].__load());
+    expect(closes).toEqual([10, 20]);
+  });
+
+  it("useBarSpace updates on zoom", () => {
+    let space: number | null = null;
+    function Probe() {
+      space = useBarSpace()?.bar ?? null;
+      return null;
+    }
+
+    render(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    act(() => {
+      __mockCharts[0].setBarSpace(12);
+      __mockCharts[0].__emit("onZoom", { scale: 1.5 });
+    });
+    expect(space).toBe(12);
+  });
+
+  it("useBarSpace follows the barSpace prop", () => {
+    let space: number | null = null;
+    function Probe() {
+      space = useBarSpace()?.bar ?? null;
+      return null;
+    }
+
+    const { rerender } = render(
+      <KLineChart barSpace={10}>
+        <Probe />
+      </KLineChart>
+    );
+    expect(space).toBe(10);
+
+    rerender(
+      <KLineChart barSpace={14}>
+        <Probe />
+      </KLineChart>
+    );
+    expect(space).toBe(14);
+  });
+
+  it("usePane reflects indicator panes added and removed declaratively", () => {
+    let ids: string[] = [];
+    function Probe() {
+      ids = usePane().map((p) => p.id);
+      return null;
+    }
+
+    const { rerender } = render(
+      <KLineChart>
+        <Probe />
+        <KLineChart.Indicator value="MA" />
+      </KLineChart>
+    );
+    expect(ids).toEqual(["mock-pane-id"]);
+
+    rerender(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    expect(ids).toEqual([]);
+  });
+
+  it("usePane re-reads pane options after a pane drag", () => {
+    function Probe() {
+      usePane();
+      return null;
+    }
+
+    render(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    const reads = () => __mockCharts[0].__calls.getPaneOptions?.length ?? 0;
+    const before = reads();
+    emit("onPaneDrag", { paneId: "candle" });
+    expect(reads()).toBeGreaterThan(before);
+  });
+
+  it("useYAxes reflects Y axes added and removed declaratively", () => {
+    let count = -1;
+    function Probe() {
+      count = useYAxes().length;
+      return null;
+    }
+
+    const { rerender } = render(
+      <KLineChart>
+        <Probe />
+        <KLineChart.YAxis value={{ paneId: "candle" }} />
+      </KLineChart>
+    );
+    expect(count).toBe(1);
+
+    rerender(
+      <KLineChart>
+        <Probe />
+      </KLineChart>
+    );
+    expect(count).toBe(0);
   });
 });
 

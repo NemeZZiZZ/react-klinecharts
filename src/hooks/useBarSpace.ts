@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import type { BarSpace } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
 import { useChartEvent } from "./useChartEvent";
+import { useChartChange } from "./useChartChange";
 
 /**
  * Tracks the current bar spacing.
  *
  * klinecharts does not emit a dedicated "bar space changed" action, so this
- * hook recomputes on every visible-range change (which is fired on zoom,
- * resize, and data load — i.e. exactly when bar space can change) and on
- * chart instance change.
+ * hook re-reads on chart instance change, on zoom, on visible-range change
+ * (resize, data load) and after `<KLineChart>` applies the `barSpace` prop or
+ * delivers new data.
  *
  * @example
  * ```tsx
@@ -27,9 +28,13 @@ export function useBarSpace(): BarSpace | null {
     setBarSpace(chart?.getBarSpace() ?? null);
   }, [chart]);
 
-  useChartEvent("onVisibleRangeChange", () => {
+  const refresh = () => {
     setBarSpace(chart?.getBarSpace() ?? null);
-  });
+  };
+
+  useChartEvent("onZoom", refresh);
+  useChartEvent("onVisibleRangeChange", refresh);
+  useChartChange(refresh);
 
   return barSpace;
 }

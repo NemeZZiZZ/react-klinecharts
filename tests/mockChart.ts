@@ -1,4 +1,10 @@
-import type { Chart, ActionType, ActionCallback } from "klinecharts";
+import type {
+  Chart,
+  ActionType,
+  ActionCallback,
+  DataLoader,
+  KLineData,
+} from "klinecharts";
 
 /**
  * An in-memory Chart stub that records calls and supports action subscriptions.
@@ -11,21 +17,60 @@ export interface MockChart extends Chart {
   __reset(): void;
   /** Emit an action payload to all current subscribers. */
   __emit(type: ActionType, data?: unknown): void;
+  /**
+   * The array `getDataList()` returns. Like klinecharts' internal `_dataList`,
+   * it is a single reference that realtime updates mutate in place.
+   */
+  __dataList: KLineData[];
+  /**
+   * Drive the last loader passed to `setDataLoader` the way klinecharts does:
+   * `getBars({ type: "init" })` replaces the data, then `subscribeBar`
+   * appends or replaces the last bar in place. Never emits actions, mirroring
+   * klinecharts >= 10.1.1 when the visible range stays the same.
+   */
+  __load(): void;
 }
 
 export function createMockChart(): MockChart {
   const calls: Record<string, unknown[][]> = {};
   const actions = new Map<ActionType, Set<ActionCallback>>();
+  const dataList: KLineData[] = [
+    {
+      timestamp: 1,
+      open: 1,
+      high: 2,
+      low: 0,
+      close: 1,
+      volume: 1,
+    },
+  ];
+  // Panes and Y axes created through the wrapper, so getters reflect them.
+  const panes: Array<{ id: string }> = [];
+  const yAxes: Array<{ id: string }> = [];
+  let barSpace = 8;
 
   const record = (name: string) => (...args: unknown[]) => {
     (calls[name] ??= []).push(args);
     // Return sensible defaults matching the real return types.
     switch (name) {
       case "createIndicator":
+        if (!panes.some((p) => p.id === "mock-pane-id")) {
+          panes.push({ id: "mock-pane-id" });
+        }
+        return "mock-pane-id";
+      case "removeIndicator": {
+        const index = panes.findIndex((p) => p.id === "mock-pane-id");
+        if (index !== -1) panes.splice(index, 1);
+        return true;
+      }
       case "createOverlay":
         return "mock-pane-id";
-      case "createYAxis":
+      case "createYAxis": {
+        const id =
+          (args[0] as { id?: string } | undefined)?.id ?? "mock-yAxis-id";
+        if (!yAxes.some((a) => a.id === id)) yAxes.push({ id });
         return "mock-yAxis-id";
+      }
       case "getIndicators":
         // Mimic v10: createIndicator stores paneId/yAxisId on the indicator.
         return [
@@ -38,26 +83,32 @@ export function createMockChart(): MockChart {
         ];
       case "getVisibleRange":
         return { from: 0, to: 10, realFrom: 0, realTo: 10 };
+      case "setBarSpace":
+        barSpace = args[0] as number;
+        return undefined;
       case "getBarSpace":
-        return { bar: 8, halfBar: 4, gapBar: 2, halfGapBar: 1 };
+        return {
+          bar: barSpace,
+          halfBar: barSpace / 2,
+          gapBar: barSpace / 4,
+          halfGapBar: Math.floor(barSpace / 8),
+        };
       case "getDataList":
-        return [
-          {
-            timestamp: 1,
-            open: 1,
-            high: 2,
-            low: 0,
-            close: 1,
-            volume: 1,
-          },
-        ];
+        return dataList;
       case "getPaneOptions":
-        // No id (or explicit undefined) → all panes (array). With an id → not found (null).
-        return args[0] == null ? [] : null;
+        // No id (or explicit undefined) → all panes (array). With an id → the
+        // matching pane or null.
+        return args[0] == null
+          ? panes.map((p) => ({ ...p }))
+          : (panes.find((p) => p.id === args[0]) ?? null);
       case "getYAxes":
-        return [];
-      case "removeYAxis":
+        return yAxes.map((a) => ({ ...a }));
+      case "removeYAxis": {
+        const id = (args[0] as { id?: string } | undefined)?.id;
+        const index = yAxes.findIndex((a) => a.id === id);
+        if (index !== -1) yAxes.splice(index, 1);
         return true;
+      }
       default:
         return undefined;
     }
@@ -66,6 +117,34 @@ export function createMockChart(): MockChart {
   const chart = {
     id: "mock-chart",
     __calls: calls,
+    __dataList: dataList,
+    __load() {
+      const loader = calls.setDataLoader?.at(-1)?.[0] as DataLoader | undefined;
+      if (!loader) return;
+      const symbol = { ticker: "MOCK", pricePrecision: 2, volumePrecision: 0 };
+      const period = { span: 1, type: "day" } as const;
+      void loader.getBars({
+        type: "init",
+        timestamp: null,
+        symbol,
+        period,
+        callback: (data) => {
+          dataList.splice(0, dataList.length, ...data);
+          loader.subscribeBar?.({
+            symbol,
+            period,
+            callback: (bar) => {
+              const last = dataList.at(-1);
+              if (last && last.timestamp === bar.timestamp) {
+                dataList[dataList.length - 1] = bar;
+              } else {
+                dataList.push(bar);
+              }
+            },
+          });
+        },
+      });
+    },
     __reset() {
       for (const k of Object.keys(calls)) delete calls[k];
       actions.clear();

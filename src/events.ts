@@ -32,8 +32,10 @@ export interface ActionPayloadMap {
 }
 
 /**
- * Strongly-typed callback for a given chart action.
+ * Strongly-typed callback for a given chart action. Action types added by a
+ * newer klinecharts release that are not in {@link ActionPayloadMap} yet
+ * receive `unknown`.
  */
 export type TypedActionCallback<T extends ActionType> = (
-  data: ActionPayloadMap[T]
+  data: T extends keyof ActionPayloadMap ? ActionPayloadMap[T] : unknown
 ) => void;

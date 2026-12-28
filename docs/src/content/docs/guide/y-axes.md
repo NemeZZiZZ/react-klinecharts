@@ -67,7 +67,7 @@ This is applied via `overrideYAxis` against the axis that `createIndicator` crea
 
 ## Reading Y axes reactively
 
-`useYAxes(filter?)` reads `chart.getYAxes()` and re-renders whenever the visible range changes (which fires after axis-affecting operations).
+`useYAxes(filter?)` reads `chart.getYAxes()` and re-renders after axis changes made through `<KLineChart.YAxis>`, `<KLineChart.Indicator>` or the `yAxis` / `layoutOptions` props, on new data, and on visible-range change.
 
 ```tsx
 import { useYAxes } from "react-klinecharts";

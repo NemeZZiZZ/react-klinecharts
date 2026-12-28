@@ -8,12 +8,17 @@ import {
 } from "klinecharts";
 
 import { KLineChartContext } from "./KLineChartContext";
+import {
+  ChartChangeContext,
+  createChartChangeNotifier,
+  withChangeNotifications,
+} from "./ChartChangeContext";
 import { Indicator } from "./components/Indicator";
 import { Overlay } from "./components/Overlay";
 import { Widget } from "./components/Widget";
 import { YAxis } from "./components/YAxis";
 import { subscribeChartAction } from "./subscribeChartAction";
-import type { ActionPayloadMap } from "./events";
+import type { TypedActionCallback } from "./events";
 import type { KLineChartProps } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -37,7 +42,7 @@ function updateForwardedRef(ref: Ref<Chart> | undefined, chart: Chart | null) {
 function useActionSubscription<T extends ActionType>(
   chart: Chart | null,
   actionType: T,
-  callback: ((data: ActionPayloadMap[T]) => void) | undefined
+  callback: TypedActionCallback<T> | undefined
 ) {
   const callbackRef = useRef(callback);
   callbackRef.current = callback;
@@ -48,7 +53,7 @@ function useActionSubscription<T extends ActionType>(
     const handler: ActionCallback = (data) => {
       // klinecharts emits payloads of type ActionPayloadMap[T]; cast back
       // from the loose `unknown` the ActionCallback signature uses.
-      callbackRef.current?.(data as ActionPayloadMap[T]);
+      callbackRef.current?.(data as Parameters<TypedActionCallback<T>>[0]);
     };
 
     return subscribeChartAction(chart, actionType, handler);
@@ -115,6 +120,8 @@ const KLineChartInner = forwardRef<Chart, KLineChartProps>(
     const chartRef = useRef<Chart | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const [chart, setChart] = useState<Chart | null>(null);
+    const [notifier] = useState(createChartChangeNotifier);
+    const notify = notifier.notify;
 
     // Keep a stable ref to onReady so we don't re-trigger init
     const onReadyRef = useRef(onReady);
@@ -159,19 +166,27 @@ const KLineChartInner = forwardRef<Chart, KLineChartProps>(
 
     useEffect(() => {
       if (!chart) return;
+      // Loaders are wrapped so data hooks hear about every delivered batch:
+      // klinecharts mutates its data list in place for realtime ticks and
+      // emits no action for them.
       if (dataLoader) {
         // When a real loader is supplied, let klinecharts own the data flow.
-        chart.setDataLoader(dataLoader);
+        chart.setDataLoader(withChangeNotifications(dataLoader, notify));
       } else if (data) {
         // Wrap the static array in a minimal loader. `more: { forward: false }`
         // tells klinecharts there is no older history to load on scroll-left.
-        chart.setDataLoader({
-          getBars: ({ callback }) => {
-            callback(data, { forward: false, backward: false });
-          },
-        });
+        chart.setDataLoader(
+          withChangeNotifications(
+            {
+              getBars: ({ callback }) => {
+                callback(data, { forward: false, backward: false });
+              },
+            },
+            notify
+          )
+        );
       }
-    }, [chart, data, dataLoader]);
+    }, [chart, data, dataLoader, notify]);
 
     useEffect(() => {
       if (!chart || !symbol) return;
@@ -261,7 +276,8 @@ const KLineChartInner = forwardRef<Chart, KLineChartProps>(
     useEffect(() => {
       if (!chart || barSpace === undefined) return;
       chart.setBarSpace(barSpace);
-    }, [chart, barSpace]);
+      notify();
+    }, [chart, barSpace, notify]);
 
     useEffect(() => {
       if (!chart || hotkey === undefined) return;
@@ -271,17 +287,20 @@ const KLineChartInner = forwardRef<Chart, KLineChartProps>(
     useEffect(() => {
       if (!chart || layoutOptions === undefined) return;
       chart.setLayoutOptions(layoutOptions);
-    }, [chart, layoutOptions]);
+      notify();
+    }, [chart, layoutOptions, notify]);
 
     useEffect(() => {
       if (!chart || xAxis === undefined) return;
       chart.overrideXAxis(xAxis);
-    }, [chart, xAxis]);
+      notify();
+    }, [chart, xAxis, notify]);
 
     useEffect(() => {
       if (!chart || yAxis === undefined) return;
       chart.overrideYAxis(yAxis);
-    }, [chart, yAxis]);
+      notify();
+    }, [chart, yAxis, notify]);
 
     // ---- Event subscriptions ----
     useActionSubscription(chart, "onZoom", onZoom);
@@ -309,8 +328,10 @@ const KLineChartInner = forwardRef<Chart, KLineChartProps>(
     // ---- Render ----
     return (
       <KLineChartContext.Provider value={{ chart }}>
-        <div {...divProps} ref={containerRef} />
-        {!!chart && children}
+        <ChartChangeContext.Provider value={notifier}>
+          <div {...divProps} ref={containerRef} />
+          {!!chart && children}
+        </ChartChangeContext.Provider>
       </KLineChartContext.Provider>
     );
   }

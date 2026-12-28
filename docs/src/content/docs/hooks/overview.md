@@ -25,10 +25,12 @@ These re-render the host component when the tracked value changes. They return `
 | [`useKLineChart`](./use-kline-chart/)  | `Chart \| null`               | (static — context read)                             |
 | [`useCrosshair`](./state/)             | `Crosshair \| null`           | `onCrosshairChange`                                 |
 | [`useVisibleRange`](./state/)          | `VisibleRange \| null`        | `onVisibleRangeChange`                              |
-| [`useBarSpace`](./state/)              | `BarSpace \| null`            | `onVisibleRangeChange` (covers zoom/resize)         |
-| [`useDataList`](./state/)              | `KLineData[] \| null`         | `onVisibleRangeChange`                              |
-| [`usePane`](./state/)                  | `PaneOptions[] \| Nullable<PaneOptions>` | `onVisibleRangeChange`                   |
-| [`useYAxes`](./state/)                 | `YAxis[]`                     | `onVisibleRangeChange`                              |
+| [`useBarSpace`](./state/)              | `BarSpace \| null`            | `onZoom`, `barSpace` prop, new data, `onVisibleRangeChange` |
+| [`useDataList`](./state/)              | `KLineData[] \| null`         | new data (load, pagination, realtime ticks), `onVisibleRangeChange` |
+| [`usePane`](./state/)                  | `PaneOptions[] \| Nullable<PaneOptions>` | declarative pane/indicator changes, `onPaneDrag`, new data, `onVisibleRangeChange` |
+| [`useYAxes`](./state/)                 | `YAxis[]`                     | declarative axis/indicator changes, new data, `onVisibleRangeChange` |
+
+"New data" means bars delivered through the `data` / `dataLoader` props, and "declarative changes" means `<KLineChart.Indicator>`, `<KLineChart.YAxis>` and the `barSpace` / `layoutOptions` / `xAxis` / `yAxis` props. Changes made imperatively on the `Chart` instance (e.g. `chart.createIndicator()`) are only picked up when they also change the visible range.
 
 ## Event subscription
 

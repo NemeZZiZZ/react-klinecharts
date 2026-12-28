@@ -6,6 +6,7 @@ import type {
   Nullable,
 } from "klinecharts";
 import { useKLineChart } from "./useKLineChart";
+import { useNotifyChartChange } from "./useChartChange";
 
 export interface UseIndicatorOptions {
   /** Indicator name or full creation config. */
@@ -40,6 +41,7 @@ export interface UseIndicatorOptions {
  */
 export function useIndicator(options: UseIndicatorOptions): Nullable<string> {
   const chart = useKLineChart();
+  const notify = useNotifyChartChange();
   const indicatorIdRef = useRef<Nullable<string>>(null);
   const { value, isStack, pane, paneOptions, yAxis } = options;
 
@@ -69,10 +71,12 @@ export function useIndicator(options: UseIndicatorOptions): Nullable<string> {
         : { ...value, id: indicatorId };
 
     indicatorIdRef.current = chart.createIndicator(create, isStack);
+    notify();
 
     return () => {
       chart.removeIndicator({ id: indicatorId });
       indicatorIdRef.current = null;
+      notify();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, indicatorName, isStack, indicatorId, paneIdKey, yAxisKey]);
@@ -94,6 +98,7 @@ export function useIndicator(options: UseIndicatorOptions): Nullable<string> {
     if (!indicator) return;
 
     chart.setPaneOptions({ id: indicator.paneId, ...resolvedPane });
+    notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, paneOptionsKey, paneIdKey]);
 
@@ -115,6 +120,7 @@ export function useIndicator(options: UseIndicatorOptions): Nullable<string> {
       paneId: indicator.paneId,
       id: indicator.yAxisId,
     });
+    notify();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, yAxisKey, paneIdKey]);
 
